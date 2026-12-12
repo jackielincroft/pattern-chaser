@@ -5,9 +5,11 @@ import sys
 from api import API
 
 class Pattern:
-    def __init__(self, id):
+    def __init__(self, id, pat_dict=None):
+        '''pat_dict can be passed in if we already have the pattern's data, to avoid fetching it again'''
         self.id = str(id)
-        pat_dict = API().search_pattern(id)['pattern']
+        if pat_dict is None:
+            pat_dict = API().search_pattern(id)['pattern']
         self.free = pat_dict['free']
         self.name = pat_dict['name']
         self.downloadable = pat_dict['downloadable']

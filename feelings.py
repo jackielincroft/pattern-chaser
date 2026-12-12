@@ -8,6 +8,8 @@ class Feelings:
         self.prefs = {'attributes': {}, 'categories': {}, 'weights': {}}
         self.vote_counter = 0
         self.presets_query = '/patterns/search.json'
+        # ids of patterns matching the user's preferences, fetched once when voting starts
+        self.candidate_ids = []
 
     def update_prefs(self, pattern, hl):
         pattern_qualities = pattern.quals()

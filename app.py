@@ -20,7 +20,6 @@ def home():
 # Preferences Page: -------------------------------------------------
 @app.route('/preferences')
 def preferences():
-    user = Feelings()
     return render_template('preferences_child.html')
 
 # Functions used to generate an API query based on user preferences
@@ -49,12 +48,19 @@ def generate_query(settings_dict):
 # Voting Page: ------------------------------------------------------
 @app.route('/vote', methods=["POST"])
 def vote():
+    global user
+    # the preferences form was submitted, so start a new round of voting
+    if 'craft' in request.form:
+        user = Feelings()
+
     user.vote_counter += 1
 
     # initial case: user has not voted yet
     if user.vote_counter <= 1:
         next_page = '/vote'
         user.presets_query = generate_query(settings())
+        # search once here, then reuse these ids for the rest of the votes and the results
+        user.candidate_ids = API().list_of_ids_random_pg(user.presets_query)
     # general case: continue voting
     elif user.vote_counter >= 2 and user.vote_counter < NUM_VOTES:
         if request.form['votebtn'] == "love":
@@ -69,17 +75,12 @@ def vote():
     elif user.vote_counter >= NUM_VOTES:
         next_page = '/results'
     
-    # get pattern and figure out price
-    pat = Pattern(random.choice(API().list_of_ids_random_pg(user.presets_query)))
-    if pat.free == True:
-        price_text = "This pattern is free!"
-    else:
-        try:
-            price_text = str(pat.price)+' '+pat.currency
-        except:
-            price_text = 'No price listed.'
+    # get the next pattern to vote on, and remove it from the list so it isn't shown again
+    pat_id = random.choice(user.candidate_ids)
+    user.candidate_ids.remove(pat_id)
+    pat = Pattern(pat_id)
 
-    return render_template("vote_child.html", pattern=pat, action=next_page, feels=user.prefs)
+    return render_template("vote_child.html", pattern=pat, action=next_page)
 
 # Results Page: -----------------------------------------------------
 @app.route('/results', methods=["POST"])
@@ -87,13 +88,17 @@ def results():
     # best_pats is a dictionary, where the keys are patterns and the values are likeability scores
     best_pats = {}
     
-    # Get a random sample of 50 eligible patterns
+    # Get a random sample of 50 eligible patterns (or all of them, if there are fewer than 50)
     eligible_pats_ids = API().list_of_ids_random_pg(user.presets_query)
-    random_sample_ids = random.sample(eligible_pats_ids, 50)
+    sample_size = min(50, len(eligible_pats_ids))
+    random_sample_ids = random.sample(eligible_pats_ids, sample_size)
+
+    # Fetch all the sampled patterns in one request, instead of one request per pattern
+    pattern_dicts = API().search_patterns(random_sample_ids)
 
     # Go through the random sample, and find the top 5 that the user is most likely to enjoy
-    for pat_id in random_sample_ids:
-        pat = Pattern(pat_id)
+    for pat_dict in pattern_dicts:
+        pat = Pattern(pat_dict['id'], pat_dict)
         score = float(pat.likeability_score(user.prefs))
   
         # add first 5 scores regardless
